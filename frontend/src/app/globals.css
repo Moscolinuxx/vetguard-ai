@@ -10,6 +10,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   background: #f5faf8;
@@ -19,6 +23,10 @@ body {
 
 button, input, select, textarea {
   font: inherit;
+}
+
+button {
+  cursor: pointer;
 }
 
 .focus-ring {
@@ -59,6 +67,16 @@ button, input, select, textarea {
 
 .grid-bg {
   background-image:
-    radial-gradient(circle at 18% 20%, rgba(107, 216, 203, 0.25), transparent 30%),
-    radial-gradient(circle at 90% 5%, rgba(255, 185, 95, 0.16), transparent 24%);
+    linear-gradient(180deg, rgba(255,255,255,0.78), rgba(245,250,248,0.96)),
+    radial-gradient(circle at 18% 20%, rgba(107, 216, 203, 0.18), transparent 32%),
+    radial-gradient(circle at 90% 5%, rgba(255, 185, 95, 0.10), transparent 24%);
+}
+
+@media print {
+  aside, header, button {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
 }

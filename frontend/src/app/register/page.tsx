@@ -4,20 +4,31 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { register } from '@/lib/api';
+import { saveSession } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirmPassword: '', role: 'Dog Owner' });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (form.password !== form.confirmPassword) return alert('Passwords do not match');
+    setError('');
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
     setLoading(true);
-    const user = await register(form);
-    localStorage.setItem('vetguard_user', JSON.stringify(user));
-    setLoading(false);
-    router.push('/dashboard');
+    try {
+      const user = await register(form);
+      saveSession(user);
+      router.push('/dashboard');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create account. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -28,14 +39,15 @@ export default function RegisterPage() {
           <div><p className="font-extrabold text-ink">VetGuard AI</p><p className="text-xs text-subtext">Create your screening account</p></div>
         </Link>
         <h1 className="text-2xl font-bold text-ink">Create account</h1>
-        <p className="mt-2 text-sm text-subtext">Dog Owner is the default role. Vet and Admin accounts can be used for project demonstration.</p>
+        <p className="mt-2 text-sm text-subtext">Dog Owner is the default role. Vet and Admin roles are available for supervised project demonstration.</p>
+        {error ? <div className="mt-4 rounded-2xl border border-danger/20 bg-dangerSoft p-3 text-sm font-semibold text-danger">{error}</div> : null}
         <form onSubmit={handleSubmit} className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2"><label className="label">Full name</label><input className="input mt-2" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required /></div>
-          <div className="sm:col-span-2"><label className="label">Email</label><input className="input mt-2" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" required /></div>
-          <div><label className="label">Password</label><input className="input mt-2" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} type="password" required /></div>
-          <div><label className="label">Confirm password</label><input className="input mt-2" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} type="password" required /></div>
+          <div className="sm:col-span-2"><label className="label">Full name</label><input className="input mt-2" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} autoComplete="name" required /></div>
+          <div className="sm:col-span-2"><label className="label">Email</label><input className="input mt-2" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" autoComplete="email" required /></div>
+          <div><label className="label">Password</label><input className="input mt-2" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} type="password" autoComplete="new-password" required /></div>
+          <div><label className="label">Confirm password</label><input className="input mt-2" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} type="password" autoComplete="new-password" required /></div>
           <div className="sm:col-span-2"><label className="label">Role</label><select className="input mt-2" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option>Dog Owner</option><option>Veterinary Officer</option><option>Admin</option></select></div>
-          <button className="btn-primary sm:col-span-2" type="submit">{loading ? 'Creating...' : 'Create Account'}</button>
+          <button className="btn-primary sm:col-span-2 disabled:cursor-not-allowed disabled:opacity-70" disabled={loading} type="submit">{loading ? 'Creating account...' : 'Create Account'}</button>
         </form>
         <p className="mt-6 text-center text-sm text-subtext">Already have an account? <Link href="/login" className="font-bold text-primary">Login</Link></p>
       </div>

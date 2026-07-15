@@ -1,11 +1,23 @@
 from __future__ import annotations
 
-from app.database import initialize_database, get_connection
+import os
+
+from app.database import get_connection, initialize_database
 from app.main import password_hash
 
 
-def seed() -> None:
+def seed(force: bool = False) -> None:
+    """Seed demo data only when intentionally requested.
+
+    In production, do not run this automatically unless SEED_DEMO_DATA=true.
+    This prevents users from logging in with a default demo account on the live app.
+    """
+    should_seed = force or os.getenv("SEED_DEMO_DATA", "false").lower() == "true"
     initialize_database()
+    if not should_seed:
+        print("Database initialized. Demo seed skipped. Set SEED_DEMO_DATA=true to create demo data.")
+        return
+
     with get_connection() as conn:
         conn.execute(
             "INSERT OR IGNORE INTO users (id, full_name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
@@ -25,21 +37,7 @@ def seed() -> None:
                 "Vaccinated", "Due soon", "Active", "2026-06-14", "Mixed", "Sometimes", "None reported", "Low Risk", "2026-07-01",
             ),
         )
-        conn.execute(
-            """
-            INSERT OR IGNORE INTO dogs (
-              id, user_id, name, breed, age, sex, weight, vaccination_status,
-              rabies_vaccination_status, deworming_status, tick_flea_prevention_status,
-              last_vet_visit, living_environment, contact_with_other_animals, existing_health_condition,
-              current_risk_status, last_screening_date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                "dog-002", "user-001", "Ruby", "Local breed", "1 year", "Female", "14 kg", "Incomplete",
-                "Not sure", "Overdue", "Not active", "2026-03-22", "Outdoor", "Frequently", "Skin irritation", "Moderate Risk", "2026-06-25",
-            ),
-        )
-    print("Seed completed. Login with dennis@example.com / password")
+    print("Demo seed completed. Login with dennis@example.com / password")
 
 
 if __name__ == "__main__":

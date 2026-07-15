@@ -21,14 +21,9 @@ app = FastAPI(
 )
 
 frontend_origin = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
-allowed_origin_regex = os.getenv(
-    "CORS_ALLOW_ORIGIN_REGEX",
-    r"https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+):3000",
-)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[frontend_origin, "http://127.0.0.1:3000", "http://localhost:3000"],
-    allow_origin_regex=allowed_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,6 +60,18 @@ def camel_dog(row: dict[str, Any]) -> DogResponse:
 @app.on_event("startup")
 def startup() -> None:
     initialize_database()
+
+
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "service": "VetGuard AI API",
+        "status": "running",
+        "docs": "/docs",
+        "health": "/health",
+    }
 
 
 @app.get("/health")
@@ -192,6 +199,18 @@ def screening_response_from_row(row: dict[str, Any]) -> ScreeningResponse:
         result=json_loads(row["result_json"]),
         status=row["status"],
     )
+
+
+@app.get("/model/info")
+def model_info() -> dict[str, str]:
+    return {
+        "name": "VetGuard Zoonotic Risk Engine",
+        "version": "v0.2-transparent-risk-engine",
+        "status": "Prototype decision-support engine connected to backend",
+        "inputType": "Structured symptom, exposure, vaccination, and observation text",
+        "validation": "Pending trained ML validation dataset",
+        "message": "This deployment uses an interpretable backend risk engine for preliminary screening. It is connected to the web app, but it is not yet a trained clinical diagnostic model.",
+    }
 
 
 @app.get("/diseases")

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { DisclaimerCard } from '@/components/DisclaimerCard';
 import { RiskBadge } from '@/components/RiskBadge';
-import { createScreening, getDogs } from '@/lib/api';
-import { defaultUser, exposureQuestions, generalSymptomQuestions, warningQuestions } from '@/lib/mock-data';
+import { createScreening, getDogs, getModelInfo } from '@/lib/api';
+import { getCurrentUser } from '@/lib/auth';
+import { exposureQuestions, generalSymptomQuestions, warningQuestions } from '@/lib/mock-data';
 import { Dog, ExposureAnswer, Screening, SymptomAnswer } from '@/lib/types';
 
 const answerOptions = ['Yes', 'No', 'Not Sure'] as const;
@@ -21,16 +22,21 @@ export default function ScreeningPage() {
   const [exposure, setExposure] = useState<ExposureAnswer[]>([]);
   const [observation, setObservation] = useState('');
   const [result, setResult] = useState<Screening | null>(null);
+  const [modelInfo, setModelInfo] = useState('Transparent decision-support engine');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    getDogs(defaultUser.id).then((items) => {
+    const user = getCurrentUser();
+    if (!user) return;
+    setSymptoms(generalSymptomQuestions.map((question) => ({ question, answer: 'No' })));
+    setWarnings(warningQuestions.map((question) => ({ question, answer: 'No' })));
+    setExposure(exposureQuestions.map((question) => ({ question, answer: 'No' })));
+    getDogs(user.id).then((items) => {
       setDogs(items);
       setDogId(items[0]?.id || '');
-      setSymptoms(generalSymptomQuestions.map((question) => ({ question, answer: 'No' })));
-      setWarnings(warningQuestions.map((question) => ({ question, answer: 'No' })));
-      setExposure(exposureQuestions.map((question) => ({ question, answer: 'No' })));
-    });
+    }).catch((err) => setError(err instanceof Error ? err.message : 'Could not load dog profiles.'));
+    getModelInfo().then((info) => setModelInfo(info.message)).catch(() => null);
   }, []);
 
   const selectedDog = useMemo(() => dogs.find((dog) => dog.id === dogId), [dogs, dogId]);
@@ -47,21 +53,40 @@ export default function ScreeningPage() {
   }
 
   async function analyze() {
-    if (!selectedDog) return;
+    if (!selectedDog) {
+      setError('Add or select a dog profile before screening.');
+      return;
+    }
     setLoading(true);
+    setError('');
     setStep(6);
-    const screening = await createScreening({ dogId: selectedDog.id, dogName: selectedDog.name, symptoms: allSymptoms, exposure, observation });
-    localStorage.setItem('vetguard_latest_screening', JSON.stringify(screening));
-    setTimeout(() => {
-      setResult(screening);
+    const startedAt = Date.now();
+    try {
+      const screening = await createScreening({ dogId: selectedDog.id, dogName: selectedDog.name, symptoms: allSymptoms, exposure, observation });
+      localStorage.setItem('vetguard_latest_screening', JSON.stringify(screening));
+      const elapsed = Date.now() - startedAt;
+      const minimumDelay = Math.max(0, 2200 - elapsed);
+      setTimeout(() => {
+        setResult(screening);
+        setLoading(false);
+        setStep(7);
+      }, minimumDelay);
+    } catch (err) {
       setLoading(false);
-      setStep(7);
-    }, 900);
+      setStep(5);
+      setError(err instanceof Error ? err.message : 'Analysis failed. Please try again.');
+    }
   }
 
   return (
-    <AppShell title="New Screening" subtitle="Step-by-step dog symptom and human exposure risk check.">
-      <div className="mb-6 grid gap-2 sm:grid-cols-7">
+    <AppShell title="New Screening" subtitle="Focused dog symptom and human exposure risk check.">
+      {error ? <div className="mb-5 rounded-2xl border border-danger/20 bg-dangerSoft p-4 text-sm font-semibold text-danger">{error}</div> : null}
+
+      <div className="mb-5 rounded-2xl border border-border bg-white p-4 text-sm leading-6 text-subtext shadow-soft">
+        <span className="font-bold text-ink">How this model works:</span> {modelInfo}
+      </div>
+
+      <div className="mb-6 grid gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {['Dog', 'Symptoms', 'Warning', 'Exposure', 'Observation', 'Analysis', 'Result'].map((label, index) => (
           <div key={label} className={`rounded-xl px-3 py-2 text-center text-xs font-bold ${step >= index + 1 ? 'bg-primary text-white' : 'bg-white text-subtext border border-border'}`}>{index + 1}. {label}</div>
         ))}
@@ -71,21 +96,22 @@ export default function ScreeningPage() {
         <div className="card p-6">
           <h2 className="text-xl font-bold text-ink">Select dog</h2>
           <p className="mt-2 text-sm text-subtext">Choose the dog profile this screening belongs to.</p>
+          {dogs.length === 0 ? <div className="mt-6 rounded-2xl bg-muted p-6 text-sm text-subtext">No dog profile found. Go to My Dogs and add a dog before starting screening.</div> : null}
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div><label className="label">Dog profile</label><select className="input mt-2" value={dogId} onChange={(e) => setDogId(e.target.value)}>{dogs.map((dog) => <option key={dog.id} value={dog.id}>{dog.name} • {dog.breed}</option>)}</select></div>
             {selectedDog ? <div className="rounded-2xl bg-muted p-4 text-sm"><p className="font-bold">{selectedDog.name}</p><p className="mt-1 text-subtext">{selectedDog.age} • {selectedDog.sex} • Rabies: {selectedDog.rabiesVaccinationStatus}</p></div> : null}
           </div>
-          <button className="btn-primary mt-6" onClick={() => setStep(2)}>Continue</button>
+          <button className="btn-primary mt-6 disabled:cursor-not-allowed disabled:opacity-60" disabled={!selectedDog} onClick={() => setStep(2)}>Continue</button>
         </div>
       )}
 
       {step === 2 && (
-        <QuestionStep title="General symptoms" subtitle="Select what the owner has noticed. More details appear only when Yes is selected." items={symptoms} onChange={(i, changes) => updateSymptom(i, changes, 'general')} onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <QuestionStep title="General symptoms" subtitle="A shorter first-pass screening. More details appear only when Yes is selected." items={symptoms} onChange={(i, changes) => updateSymptom(i, changes, 'general')} onBack={() => setStep(1)} onNext={() => setStep(3)} />
       )}
 
       {step === 3 && (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-danger/20 bg-dangerSoft p-4 text-sm text-danger"><strong>Warning:</strong> If any serious symptom is present, the user should contact a veterinarian immediately.</div>
+          <div className="rounded-2xl border border-danger/20 bg-dangerSoft p-4 text-sm text-danger"><strong>Warning:</strong> serious signs require immediate veterinary attention.</div>
           <QuestionStep title="Serious warning signs" subtitle="These signs increase urgency and human safety concern." items={warnings} onChange={(i, changes) => updateSymptom(i, changes, 'warning')} onBack={() => setStep(2)} onNext={() => setStep(4)} />
         </div>
       )}
@@ -93,7 +119,7 @@ export default function ScreeningPage() {
       {step === 4 && (
         <div className="card p-6">
           <h2 className="text-xl font-bold text-ink">Human exposure risk</h2>
-          <p className="mt-2 text-sm text-subtext">This section is what makes the system focused on pet-human communicable disease prevention.</p>
+          <p className="mt-2 text-sm text-subtext">This section makes the system focused on pet-human communicable disease prevention.</p>
           <div className="mt-6 grid gap-4">
             {exposure.map((item, index) => (
               <div key={item.question} className="rounded-2xl border border-border bg-muted p-4">
@@ -109,21 +135,22 @@ export default function ScreeningPage() {
       {step === 5 && (
         <div className="card p-6">
           <h2 className="text-xl font-bold text-ink">Written observation</h2>
-          <p className="mt-2 text-sm text-subtext">Let the owner describe the dog’s condition naturally. This helps the model capture details not covered by checkboxes.</p>
+          <p className="mt-2 text-sm text-subtext">Describe anything that was not captured by the questions.</p>
           <textarea className="input mt-6 min-h-48" value={observation} onChange={(e) => setObservation(e.target.value)} placeholder="Describe what you noticed, when it started, whether it is getting worse, and whether any human had close contact with the dog." />
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             {['When did the symptoms begin?', 'Has the dog visited a vet?', 'Has rabies vaccination been confirmed?', 'Was there a bite, scratch, or saliva contact?'].map((item) => <div key={item} className="rounded-xl bg-muted p-3 text-sm text-subtext">{item}</div>)}
           </div>
-          <div className="mt-6 flex gap-3"><button className="btn-secondary" onClick={() => setStep(4)}>Back</button><button className="btn-primary" onClick={analyze}>Analyze Screening</button></div>
+          <div className="mt-6 flex gap-3"><button className="btn-secondary" onClick={() => setStep(4)}>Back</button><button className="btn-primary" disabled={loading} onClick={analyze}>{loading ? 'Analyzing...' : 'Analyze Screening'}</button></div>
         </div>
       )}
 
       {step === 6 && (
         <div className="card p-8 text-center">
-          <div className="mx-auto mb-6 flex h-20 w-20 animate-pulse items-center justify-center rounded-full bg-primarySoft text-3xl">AI</div>
-          <h2 className="text-2xl font-bold text-ink">AI model analyzing symptom and exposure information…</h2>
+          <div className="mx-auto mb-6 flex h-20 w-20 animate-pulse items-center justify-center rounded-full bg-primarySoft text-xl font-black text-primary">AI</div>
+          <h2 className="text-2xl font-bold text-ink">Analyzing symptom and exposure information</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-subtext">The backend is scoring symptom pattern, duration, severity, exposure answers, and written observation. This is intentionally shown as preliminary decision support.</p>
           <div className="mx-auto mt-6 max-w-lg space-y-3 text-left">
-            {['Reviewing dog profile', 'Checking symptom pattern', 'Checking human exposure risk', 'Comparing possible zoonotic disease categories', 'Generating recommendation'].map((item) => <div key={item} className="rounded-2xl bg-muted p-4 text-sm font-semibold">✓ {item}</div>)}
+            {['Reviewing dog profile', 'Checking symptom pattern', 'Checking human exposure risk', 'Comparing zoonotic disease categories', 'Generating recommendation'].map((item) => <div key={item} className="rounded-2xl bg-muted p-4 text-sm font-semibold">✓ {item}</div>)}
           </div>
         </div>
       )}
@@ -131,7 +158,7 @@ export default function ScreeningPage() {
       {step === 7 && result && (
         <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
           <div className="card p-6">
-            <h2 className="text-xl font-bold text-ink">AI result preview</h2>
+            <h2 className="text-xl font-bold text-ink">Result preview</h2>
             <div className="mt-5 flex items-center justify-between rounded-2xl bg-muted p-5"><div><p className="text-sm text-subtext">Risk score</p><p className="text-4xl font-extrabold text-ink">{result.result.riskScore}%</p></div><RiskBadge level={result.result.riskLevel} /></div>
             <div className="mt-5 grid gap-3 text-sm">
               <div className="rounded-xl border border-border p-4"><p className="text-subtext">Possible category</p><p className="font-bold">{result.result.possibleDiseaseCategory}</p></div>

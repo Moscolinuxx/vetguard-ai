@@ -1,38 +1,39 @@
 # Implementation Notes
 
-## Why this design was chosen
+## Production corrections in v0.2
 
-The uploaded proposal describes a system for early screening, risk prioritization, decision support, and deployment. The app therefore focuses on a clear owner journey rather than a complex hospital EHR interface.
+This version addresses the first usability review after frontend/backend deployment.
 
-## What was adapted from ANNA conceptually
+### Authentication
+- The frontend no longer falls back to a demo user when `/auth/login` fails.
+- Users must create an account or log in with an existing backend account.
+- Demo seed data is now opt-in through `SEED_DEMO_DATA=true`.
 
-ANNA's useful lesson is modular ML deployment:
+### Model transparency
+- The current backend uses an interpretable prototype risk engine.
+- It is connected to the live backend, but it is not presented as a validated clinical diagnostic model.
+- `/model/info` explains the model state clearly for reviewers and defense.
 
-Input data → preprocessing → classifier → prediction output → storage → display
+### UX cleanup
+- The screening questionnaire has been reduced from a long list to a focused first-pass flow.
+- Mobile and desktop now share the same navigation through a drawer/sidebar pattern.
+- The system architecture page is hidden from public navigation and only appears for Admin users.
 
-VetGuard AI adapts that into a dog-owner web flow:
+### Production backend start command
+Use this on Render:
 
-Dog profile + symptoms + exposure questions → risk engine → risk level + recommendation → saved screening + report
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port $PORT
+```
 
-## What is intentionally different from ANNA
+For a local demo database, run:
 
-ANNA is a backend platform for real-time integration of ML classifiers with veterinary EHR systems. VetGuard AI is a public-facing, simpler screening system for dog owners. The UI avoids heavy clinical workflows and emphasizes plain-language action.
+```bash
+SEED_DEMO_DATA=true python -m app.seed
+```
 
-## Main demo flow for defense
+On Windows PowerShell:
 
-1. Register or login
-2. Add dog profile
-3. Start new screening
-4. Answer symptoms
-5. Answer serious warning signs
-6. Answer human exposure questions
-7. Add written observation
-8. Receive AI risk result
-9. View report
-10. Create reminder
-
-## Recommended deployment
-
-- Frontend: Vercel
-- Backend: Render, Railway, or Fly.io
-- Database: PostgreSQL on Supabase, Neon, Railway, or Render
+```powershell
+$env:SEED_DEMO_DATA="true"; python -m app.seed
+```

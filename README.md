@@ -34,7 +34,7 @@ python -m venv .venv
 source .venv/bin/activate
 
 pip install -r requirements.txt
-python -m app.seed
+python -m app.seed  # initializes database only by default
 uvicorn app.main:app --reload
 ```
 
@@ -50,12 +50,7 @@ API docs:
 http://localhost:8000/docs
 ```
 
-Seed login:
-
-```txt
-Email: dennis@example.com
-Password: password
-```
+Demo data is now opt-in. To create the demo login locally, run `SEED_DEMO_DATA=true python -m app.seed` on macOS/Linux or `$env:SEED_DEMO_DATA="true"; python -m app.seed` on Windows PowerShell.
 
 ### 2. Frontend
 
@@ -71,24 +66,6 @@ Frontend runs at:
 ```txt
 http://localhost:3000
 ```
-
-## 3. Vercel deployment
-
-To deploy the frontend on Vercel:
-
-1. Import the repository into Vercel.
-2. Set the project root to `frontend`.
-3. Use the following build settings:
-   - Framework Preset: `Next.js`
-   - Install Command: `npm install`
-   - Build Command: `npm run build`
-   - Output Directory: `.next`
-4. Add an environment variable in Vercel Dashboard:
-   - `NEXT_PUBLIC_API_URL` = `https://your-backend-host.com`
-
-If your backend is hosted separately, point `NEXT_PUBLIC_API_URL` to that backend URL. For local development, `http://localhost:8000` is used by default.
-
-> Note: The backend is not deployed in this repo by default; it must be hosted separately if you want the frontend to connect in production.
 
 ## Current AI behavior
 
@@ -126,3 +103,12 @@ The frontend and backend are already structured so the model output can keep the
 The app includes this disclaimer on result/report flows:
 
 > This system provides AI-assisted preliminary screening only. It is not a replacement for professional veterinary diagnosis or medical advice. For serious symptoms, dog bites, or suspected human exposure, contact a qualified veterinarian or healthcare provider immediately.
+
+
+## v0.2 production polish
+
+- Login now requires a real backend account. The frontend no longer falls back to mock user data.
+- Demo data seeding is opt-in with `SEED_DEMO_DATA=true`.
+- The mobile layout now uses the same navigation structure as desktop through a drawer menu.
+- The architecture page is not linked publicly and is only shown inside the Admin navigation.
+- The current model is clearly labelled as a connected prototype risk engine, not a validated diagnosis model.

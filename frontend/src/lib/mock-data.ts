@@ -26,25 +26,6 @@ export const mockDogs: Dog[] = [
     existingHealthCondition: 'None reported',
     currentRiskStatus: 'Low Risk',
     lastScreeningDate: '2026-07-01'
-  },
-  {
-    id: 'dog-002',
-    userId: 'user-001',
-    name: 'Ruby',
-    breed: 'Local breed',
-    age: '1 year',
-    sex: 'Female',
-    weight: '14 kg',
-    vaccinationStatus: 'Incomplete',
-    rabiesVaccinationStatus: 'Not sure',
-    dewormingStatus: 'Overdue',
-    tickFleaPreventionStatus: 'Not active',
-    lastVetVisit: '2026-03-22',
-    livingEnvironment: 'Outdoor',
-    contactWithOtherAnimals: 'Frequently',
-    existingHealthCondition: 'Skin irritation',
-    currentRiskStatus: 'Moderate Risk',
-    lastScreeningDate: '2026-06-25'
   }
 ];
 
@@ -123,87 +104,32 @@ export const diseases: Disease[] = [
   }
 ];
 
-export const mockScreenings: Screening[] = [
-  {
-    id: 'scr-001',
-    dogId: 'dog-001',
-    dogName: 'Bruno',
-    date: '2026-07-01',
-    symptoms: [],
-    exposure: [],
-    observation: 'Routine monthly check. No serious concern noticed.',
-    result: {
-      riskScore: 18,
-      riskLevel: 'Low Risk',
-      humanExposureRisk: 'Low Risk',
-      confidence: 82,
-      possibleDiseaseCategory: 'Routine monitoring',
-      keySymptoms: ['No serious warning signs'],
-      recommendation: 'Continue routine care, hygiene, vaccination, and periodic screening.',
-      explanation: 'The submitted information does not show strong zoonotic disease risk indicators.'
-    },
-    status: 'Closed'
-  },
-  {
-    id: 'scr-002',
-    dogId: 'dog-002',
-    dogName: 'Ruby',
-    date: '2026-06-25',
-    symptoms: [],
-    exposure: [],
-    observation: 'Skin irritation and scratching noticed for several days.',
-    result: {
-      riskScore: 52,
-      riskLevel: 'Moderate Risk',
-      humanExposureRisk: 'Moderate Risk',
-      confidence: 76,
-      possibleDiseaseCategory: 'Possible skin/fungal/parasitic condition',
-      keySymptoms: ['scratching', 'skin irritation', 'hair loss risk'],
-      recommendation: 'Reduce close contact, clean bedding, and schedule a veterinary check.',
-      explanation: 'Skin-related signs may be associated with conditions that can spread through close contact.'
-    },
-    status: 'Reviewed'
-  }
-];
+export const mockScreenings: Screening[] = [];
 
 export const generalSymptomQuestions = [
-  'Is the dog eating normally?',
-  'Is the dog drinking normally?',
-  'Is the dog unusually weak or tired?',
-  'Is the dog restless or behaving strangely?',
+  'Is the dog unusually weak, tired, or not eating well?',
+  'Is there vomiting, diarrhea, or visible worms?',
+  'Is there coughing, sneezing, or unusual discharge?',
   'Does the dog have fever or high temperature?',
-  'Is there vomiting?',
-  'Is there diarrhea?',
-  'Is there coughing or sneezing?',
-  'Is there unusual discharge from the eyes, nose, mouth, or wounds?',
-  'Is the dog scratching excessively?',
-  'Does the dog have skin patches, wounds, rashes, or hair loss?',
+  'Is the dog scratching a lot or showing skin patches, wounds, rashes, or hair loss?',
   'Are there ticks, fleas, worms, or visible parasites?',
-  'Has the dog lost weight recently?',
-  'Has the dog been exposed to other sick animals?'
+  'Has the dog been exposed to other sick animals?',
+  'Has the dog lost weight recently?'
 ];
 
 export const warningQuestions = [
-  'Has the dog bitten anyone recently?',
-  'Has the dog scratched anyone recently?',
-  'Is the dog showing unusual aggression?',
-  'Is the dog drooling excessively?',
-  'Is the dog unable to walk properly?',
-  'Is the dog having seizures?',
+  'Has the dog bitten or scratched anyone recently?',
+  'Is the dog showing unusual aggression, drooling, or strange behavior?',
+  'Is the dog unable to walk properly or having seizures?',
   'Is the dog breathing with difficulty?',
-  'Is the dog refusing food and water completely?',
   'Is there blood in stool, vomit, or wound discharge?'
 ];
 
 export const exposureQuestions = [
-  'Has any human been bitten by the dog?',
-  'Has any human been scratched by the dog?',
-  'Has dog saliva touched a wound or broken skin?',
-  'Has the dog licked someone’s face, mouth, or open wound?',
-  'Are there children in the household?',
-  'Are there elderly people in the household?',
-  'Is there anyone with weak immunity in the household?',
+  'Has dog saliva touched a wound, broken skin, face, or mouth?',
+  'Are there children, elderly people, pregnant women, or immune-weakened people in the household?',
   'Has anyone developed fever, skin irritation, diarrhea, vomiting, or wound infection after contact with the dog?',
   'Does the dog sleep on the same bed with people?',
-  'Is dog waste cleaned safely and regularly?'
+  'Is dog waste cleaned safely and regularly?',
+  'Is the dog’s rabies vaccination missing, overdue, or unknown?'
 ];
