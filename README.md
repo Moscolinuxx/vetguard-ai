@@ -1,114 +1,124 @@
 # VetGuard AI
 
-A full-stack final-year project prototype for **AI-assisted early screening of pet-human communicable disease risk in dogs**.
+VetGuard AI is a full-stack final-year project application for preliminary screening of selected dog-associated zoonotic diseases in dogs.
 
-This project is designed around the proposal goal: early recognition, risk prioritization, decision support, and a deployable prototype interface for dog-associated zoonotic disease screening.
+Project title: **Design and Implementation of a Machine Learning-Based System for Detecting Zoonotic Diseases in Dogs**
 
-## What is included
+The application supports five disease classes:
 
-- **Frontend:** Next.js App Router + TypeScript + Tailwind CSS
-- **Backend:** FastAPI + SQLite development database
-- **AI layer:** Transparent prototype risk engine that can later be replaced with a trained ML model
-- **Core users:** Dog Owner, Veterinary Officer, Admin
-- **Core flow:** Register/Login → Add Dog → New Screening → Symptoms → Human Exposure → AI Result → Report → Reminder
+- Rabies
+- Leptospirosis
+- Ringworm
+- Scabies
+- Helminthosis
 
-## Folder structure
+The system is a decision-support prototype. It does not replace veterinary diagnosis, treatment, or laboratory confirmation.
 
-```txt
-vetguard_ai_app/
-  frontend/       Next.js web application
-  backend/        FastAPI REST API and risk engine
-  docs/           Architecture and implementation notes
+## Project alignment
+
+The app is synced with Chapters 1 to 3 of the project document:
+
+- Chapter 1 problem: dog-associated zoonotic diseases can expose owners and the public, while early recognition is difficult because symptoms overlap.
+- Chapter 1 aim: design and implement a machine-learning-based system for detecting selected zoonotic diseases in dogs using clinical symptoms, health history, and physical examination data.
+- Chapter 2 scope: rabies, leptospirosis, ringworm, scabies, and helminthosis.
+- Chapter 3 architecture: user input → input validation → preprocessing → model prediction → disease result → veterinary recommendation.
+- Chapter 3 limitation: simulated data means the system is an academic prototype requiring veterinary validation.
+
+## Stack
+
+Frontend:
+
+- Next.js App Router
+- TypeScript
+- Tailwind CSS
+- Vercel-ready demo fallback mode
+
+Backend:
+
+- FastAPI
+- SQLite development database
+- Joblib model artifact integration
+- Register/login endpoints
+- Dog profile endpoints
+- Screening endpoint
+- Disease library endpoint
+- Reminder endpoint
+- Admin analytics endpoint
+
+Model:
+
+- Tuned Logistic Regression
+- Accuracy: 56.8%
+- Macro Precision: 57.1%
+- Macro Recall: 56.8%
+- Macro F1: 56.1%
+- Feature count: 26 model input features
+
+## Frontend deployment on Vercel
+
+Root Directory:
+
+```text
+frontend
 ```
 
-## Quick start
-
-### 1. Backend
+Install Command:
 
 ```bash
-cd backend
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS/Linux
-source .venv/bin/activate
+npm install --no-audit --no-fund --package-lock=false
+```
 
+Build Command:
+
+```bash
+npm run build
+```
+
+Output Directory:
+
+```text
+.next
+```
+
+The frontend works in fallback mode if `NEXT_PUBLIC_API_URL` is not set. After deploying the backend, add:
+
+```text
+NEXT_PUBLIC_API_URL=https://your-render-backend.onrender.com
+```
+
+## Backend deployment on Render
+
+Root Directory:
+
+```text
+backend
+```
+
+Build Command:
+
+```bash
 pip install -r requirements.txt
-python -m app.seed  # initializes database only by default
-uvicorn app.main:app --reload
 ```
 
-Backend runs at:
-
-```txt
-http://localhost:8000
-```
-
-API docs:
-
-```txt
-http://localhost:8000/docs
-```
-
-Demo data is now opt-in. To create the demo login locally, run `SEED_DEMO_DATA=true python -m app.seed` on macOS/Linux or `$env:SEED_DEMO_DATA="true"; python -m app.seed` on Windows PowerShell.
-
-### 2. Frontend
+Start Command:
 
 ```bash
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
+uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
 
-Frontend runs at:
+Environment variables:
 
-```txt
-http://localhost:3000
+```text
+PYTHON_VERSION=3.11.11
+FRONTEND_ORIGIN=https://your-vercel-url.vercel.app
 ```
 
-## Current AI behavior
+## Updating the model
 
-The first version uses a transparent risk-scoring engine instead of pretending to be a final diagnostic model. It checks:
+Replace this file:
 
-- number of selected symptoms
-- severity and duration
-- serious warning signs
-- bite/scratch/saliva exposure
-- human household exposure risk
-- observation text keywords
+```text
+backend/app/model/best_model_artifact.joblib
+```
 
-It returns:
-
-- Low Risk
-- Moderate Risk
-- High Risk
-- Emergency Warning
-
-This is safer for a final-year prototype because the project is positioned as **AI-assisted preliminary screening**, not confirmed diagnosis.
-
-## Next upgrade path
-
-After collecting or preparing a structured dataset, replace `backend/app/services/risk_engine.py` with a trained model pipeline using:
-
-- Logistic Regression
-- Random Forest
-- Support Vector Machine
-- Gradient Boosting
-
-The frontend and backend are already structured so the model output can keep the same API response format.
-
-## Safety wording
-
-The app includes this disclaimer on result/report flows:
-
-> This system provides AI-assisted preliminary screening only. It is not a replacement for professional veterinary diagnosis or medical advice. For serious symptoms, dog bites, or suspected human exposure, contact a qualified veterinarian or healthcare provider immediately.
-
-
-## v0.2 production polish
-
-- Login now requires a real backend account. The frontend no longer falls back to mock user data.
-- Demo data seeding is opt-in with `SEED_DEMO_DATA=true`.
-- The mobile layout now uses the same navigation structure as desktop through a drawer menu.
-- The architecture page is not linked publicly and is only shown inside the Admin navigation.
-- The current model is clearly labelled as a connected prototype risk engine, not a validated diagnosis model.
+Then commit and push. The backend model service will load the artifact on startup.

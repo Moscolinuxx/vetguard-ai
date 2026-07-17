@@ -1,247 +1,74 @@
 from __future__ import annotations
-
-import hashlib
-import json
-import os
-import uuid
+import hashlib, json, os, uuid
 from pathlib import Path
-from typing import Any
-
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.database import get_connection, initialize_database, json_loads
-from app.schemas import DogCreate, DogResponse, LoginRequest, RegisterRequest, ReminderCreate, ScreeningCreate, ScreeningResponse, UserResponse
-from app.services.risk_engine import predict_risk
-
-app = FastAPI(
-    title="VetGuard AI API",
-    description="AI-assisted screening API for dog-associated pet-human communicable disease risk.",
-    version="0.1.0",
-)
-
-frontend_origin = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[frontend_origin, "http://127.0.0.1:3000", "http://localhost:3000"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-def password_hash(password: str) -> str:
-    # Prototype only. Use passlib/bcrypt/argon2 and JWT refresh tokens for production.
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
-
-
-def camel_dog(row: dict[str, Any]) -> DogResponse:
-    return DogResponse(
-        id=row["id"],
-        userId=row["user_id"],
-        name=row["name"],
-        breed=row["breed"] or "",
-        age=row["age"] or "",
-        sex=row["sex"] or "",
-        weight=row["weight"] or "",
-        vaccinationStatus=row["vaccination_status"] or "Unknown",
-        rabiesVaccinationStatus=row["rabies_vaccination_status"] or "Not sure",
-        dewormingStatus=row["deworming_status"] or "Unknown",
-        tickFleaPreventionStatus=row["tick_flea_prevention_status"] or "Unknown",
-        lastVetVisit=row["last_vet_visit"] or "",
-        livingEnvironment=row["living_environment"] or "Mixed",
-        contactWithOtherAnimals=row["contact_with_other_animals"] or "Sometimes",
-        existingHealthCondition=row["existing_health_condition"] or "",
-        currentRiskStatus=row["current_risk_status"],
-        lastScreeningDate=row["last_screening_date"],
-    )
-
-
-@app.on_event("startup")
-def startup() -> None:
-    initialize_database()
-
-
-
-
-@app.get("/")
-def root() -> dict[str, str]:
-    return {
-        "service": "VetGuard AI API",
-        "status": "running",
-        "docs": "/docs",
-        "health": "/health",
-    }
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "VetGuard AI API"}
-
-
-@app.post("/auth/register", response_model=UserResponse)
-def register(payload: RegisterRequest) -> UserResponse:
-    user_id = str(uuid.uuid4())
+from app.database import get_connection, initialize_database, loads
+from app.schemas import RegisterRequest, LoginRequest, UserResponse, DogPayload, ScreeningPayload, ReminderPayload
+from app.services.model_service import predict, model_info
+app = FastAPI(title='VetGuard AI API', version='1.0.0')
+origin = os.getenv('FRONTEND_ORIGIN','http://localhost:3000')
+app.add_middleware(CORSMiddleware, allow_origins=[origin,'http://localhost:3000','http://127.0.0.1:3000'], allow_origin_regex=r'https://.*\.vercel\.app', allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
+def h(p:str): return hashlib.sha256(p.encode()).hexdigest()
+@app.on_event('startup')
+def startup(): initialize_database()
+@app.get('/')
+def root(): return {'service':'VetGuard AI API','status':'running','docs':'/docs'}
+@app.get('/health')
+def health(): return {'status':'ok'}
+@app.get('/model/info')
+def info(): return model_info()
+@app.post('/auth/register', response_model=UserResponse)
+def register(payload: RegisterRequest):
+    user_id=str(uuid.uuid4())
     try:
         with get_connection() as conn:
-            conn.execute(
-                "INSERT INTO users (id, full_name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
-                (user_id, payload.fullName, payload.email.lower(), password_hash(payload.password), payload.role),
-            )
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail="Email already exists or invalid request") from exc
+            conn.execute('INSERT INTO users(id,full_name,email,password_hash,role) VALUES(?,?,?,?,?)',(user_id,payload.fullName,payload.email.lower(),h(payload.password),payload.role))
+    except Exception as exc: raise HTTPException(400,'Email already exists') from exc
     return UserResponse(id=user_id, fullName=payload.fullName, email=payload.email.lower(), role=payload.role)
-
-
-@app.post("/auth/login")
-def login(payload: LoginRequest) -> dict[str, Any]:
+@app.post('/auth/login')
+def login(payload: LoginRequest):
+    with get_connection() as conn: row=conn.execute('SELECT * FROM users WHERE email=?',(payload.email.lower(),)).fetchone()
+    if not row or row['password_hash']!=h(payload.password): raise HTTPException(401,'Invalid email or password')
+    user=UserResponse(id=row['id'],fullName=row['full_name'],email=row['email'],role=row['role'])
+    return {'accessToken':f'token-{user.id}','user':user}
+@app.get('/dogs')
+def dogs(user_id: str):
+    with get_connection() as conn: rows=conn.execute('SELECT data_json FROM dogs WHERE user_id=? ORDER BY created_at DESC',(user_id,)).fetchall()
+    return [loads(r['data_json']) for r in rows]
+@app.post('/dogs')
+def add_dog(payload: DogPayload):
+    data=payload.model_dump(); data['id']=data.get('id') or str(uuid.uuid4()); data['currentRiskStatus']='Low Risk'; data['lastScreeningDate']='Not screened yet'
+    with get_connection() as conn: conn.execute('INSERT INTO dogs(id,user_id,data_json) VALUES(?,?,?)',(data['id'],data['userId'],json.dumps(data)))
+    return data
+@app.post('/screenings')
+def add_screening(payload: ScreeningPayload):
+    result=predict(payload.modelInput, payload.humanExposure, payload.observation)
+    data={**payload.model_dump(), 'id':str(uuid.uuid4()), 'date':__import__('datetime').date.today().isoformat(), 'result':result, 'status':'Closed' if result['riskLevel']=='Low Risk' else 'Pending Review'}
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM users WHERE email = ?", (payload.email.lower(),)).fetchone()
-    if not row or row["password_hash"] != password_hash(payload.password):
-        raise HTTPException(status_code=401, detail="Invalid email or password")
-    user = UserResponse(id=row["id"], fullName=row["full_name"], email=row["email"], role=row["role"])
-    return {"accessToken": f"dev-token-{user.id}", "user": user}
-
-
-@app.get("/dogs", response_model=list[DogResponse])
-def list_dogs(user_id: str) -> list[DogResponse]:
+        conn.execute('INSERT INTO screenings(id,user_id,dog_id,dog_name,data_json) VALUES(?,?,?,?,?)',(data['id'],payload.userId,payload.dogId,payload.dogName,json.dumps(data)))
+        rows=conn.execute('SELECT data_json FROM dogs WHERE id=?',(payload.dogId,)).fetchall()
+        if rows:
+            dog=loads(rows[0]['data_json']); dog['currentRiskStatus']=result['riskLevel']; dog['lastScreeningDate']=data['date']; conn.execute('UPDATE dogs SET data_json=? WHERE id=?',(json.dumps(dog),payload.dogId))
+    return data
+@app.get('/screenings')
+def screenings(user_id: str|None=None):
     with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM dogs WHERE user_id = ? ORDER BY created_at DESC", (user_id,)).fetchall()
-    return [camel_dog(dict(row)) for row in rows]
-
-
-@app.post("/dogs", response_model=DogResponse)
-def create_dog(payload: DogCreate) -> DogResponse:
-    dog_id = str(uuid.uuid4())
+        rows=conn.execute('SELECT data_json FROM screenings WHERE user_id=? ORDER BY created_at DESC',(user_id,)).fetchall() if user_id else conn.execute('SELECT data_json FROM screenings ORDER BY created_at DESC').fetchall()
+    return [loads(r['data_json']) for r in rows]
+@app.get('/diseases')
+def diseases(): return json.loads((Path(__file__).parent/'data'/'diseases.json').read_text())
+@app.post('/reminders')
+def add_reminder(payload: ReminderPayload):
+    data=payload.model_dump(); data['id']=data.get('id') or str(uuid.uuid4())
+    with get_connection() as conn: conn.execute('INSERT INTO reminders(id,user_id,data_json) VALUES(?,?,?)',(data['id'],data['userId'],json.dumps(data)))
+    return data
+@app.get('/reminders')
+def reminders(user_id: str):
+    with get_connection() as conn: rows=conn.execute('SELECT data_json FROM reminders WHERE user_id=? ORDER BY created_at DESC',(user_id,)).fetchall()
+    return [loads(r['data_json']) for r in rows]
+@app.get('/analytics/admin')
+def analytics():
     with get_connection() as conn:
-        conn.execute(
-            """
-            INSERT INTO dogs (
-                id, user_id, name, breed, age, sex, weight, vaccination_status,
-                rabies_vaccination_status, deworming_status, tick_flea_prevention_status,
-                last_vet_visit, living_environment, contact_with_other_animals, existing_health_condition
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                dog_id,
-                payload.userId,
-                payload.name,
-                payload.breed,
-                payload.age,
-                payload.sex,
-                payload.weight,
-                payload.vaccinationStatus,
-                payload.rabiesVaccinationStatus,
-                payload.dewormingStatus,
-                payload.tickFleaPreventionStatus,
-                payload.lastVetVisit,
-                payload.livingEnvironment,
-                payload.contactWithOtherAnimals,
-                payload.existingHealthCondition,
-            ),
-        )
-        row = conn.execute("SELECT * FROM dogs WHERE id = ?", (dog_id,)).fetchone()
-    return camel_dog(dict(row))
-
-
-@app.post("/screenings", response_model=ScreeningResponse)
-def create_screening(payload: ScreeningCreate) -> ScreeningResponse:
-    result = predict_risk(payload.symptoms, payload.exposure, payload.observation)
-    status = "Pending" if result.riskLevel in ["High Risk", "Emergency Warning"] else "Closed"
-    screening_id = str(uuid.uuid4())
-    with get_connection() as conn:
-        conn.execute(
-            """
-            INSERT INTO screenings (id, dog_id, dog_name, symptoms_json, exposure_json, observation, result_json, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                screening_id,
-                payload.dogId,
-                payload.dogName,
-                json.dumps([item.model_dump() for item in payload.symptoms]),
-                json.dumps([item.model_dump() for item in payload.exposure]),
-                payload.observation,
-                result.model_dump_json(),
-                status,
-            ),
-        )
-        conn.execute(
-            "UPDATE dogs SET current_risk_status = ?, last_screening_date = DATE('now') WHERE id = ?",
-            (result.riskLevel, payload.dogId),
-        )
-        row = conn.execute("SELECT *, DATE(created_at) as date FROM screenings WHERE id = ?", (screening_id,)).fetchone()
-    return screening_response_from_row(dict(row))
-
-
-@app.get("/screenings", response_model=list[ScreeningResponse])
-def list_screenings(user_id: str | None = None) -> list[ScreeningResponse]:
-    query = "SELECT screenings.*, DATE(screenings.created_at) as date FROM screenings"
-    params: tuple[Any, ...] = ()
-    if user_id:
-        query += " JOIN dogs ON screenings.dog_id = dogs.id WHERE dogs.user_id = ?"
-        params = (user_id,)
-    query += " ORDER BY screenings.created_at DESC"
-    with get_connection() as conn:
-        rows = conn.execute(query, params).fetchall()
-    return [screening_response_from_row(dict(row)) for row in rows]
-
-
-def screening_response_from_row(row: dict[str, Any]) -> ScreeningResponse:
-    return ScreeningResponse(
-        id=row["id"],
-        dogId=row["dog_id"],
-        dogName=row["dog_name"],
-        date=row["date"],
-        symptoms=json_loads(row["symptoms_json"]),
-        exposure=json_loads(row["exposure_json"]),
-        observation=row["observation"] or "",
-        result=json_loads(row["result_json"]),
-        status=row["status"],
-    )
-
-
-@app.get("/model/info")
-def model_info() -> dict[str, str]:
-    return {
-        "name": "VetGuard Zoonotic Risk Engine",
-        "version": "v0.2-transparent-risk-engine",
-        "status": "Prototype decision-support engine connected to backend",
-        "inputType": "Structured symptom, exposure, vaccination, and observation text",
-        "validation": "Pending trained ML validation dataset",
-        "message": "This deployment uses an interpretable backend risk engine for preliminary screening. It is connected to the web app, but it is not yet a trained clinical diagnostic model.",
-    }
-
-
-@app.get("/diseases")
-def diseases() -> list[dict[str, Any]]:
-    path = Path(__file__).parent / "data" / "diseases.json"
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-@app.post("/reminders")
-def create_reminder(payload: ReminderCreate) -> dict[str, Any]:
-    reminder_id = str(uuid.uuid4())
-    with get_connection() as conn:
-        conn.execute(
-            "INSERT INTO reminders (id, dog_id, title, frequency, next_date) VALUES (?, ?, ?, ?, ?)",
-            (reminder_id, payload.dogId, payload.title, payload.frequency, payload.nextDate),
-        )
-    return {"id": reminder_id, **payload.model_dump()}
-
-
-@app.get("/analytics/admin")
-def admin_analytics() -> dict[str, Any]:
-    with get_connection() as conn:
-        total_users = conn.execute("SELECT COUNT(*) as count FROM users").fetchone()["count"]
-        total_dogs = conn.execute("SELECT COUNT(*) as count FROM dogs").fetchone()["count"]
-        total_screenings = conn.execute("SELECT COUNT(*) as count FROM screenings").fetchone()["count"]
-        high_risk = conn.execute("SELECT COUNT(*) as count FROM screenings WHERE result_json LIKE '%High Risk%' OR result_json LIKE '%Emergency Warning%'").fetchone()["count"]
-    return {
-        "totalUsers": total_users,
-        "totalDogs": total_dogs,
-        "totalScreenings": total_screenings,
-        "highRiskCases": high_risk,
-        "modelVersion": "v0.1-transparent-risk-engine",
-        "modelAccuracy": "Prototype pending validation",
-    }
+        users=conn.execute('SELECT COUNT(*) c FROM users').fetchone()['c']; dogs=conn.execute('SELECT COUNT(*) c FROM dogs').fetchone()['c']; screens=conn.execute('SELECT COUNT(*) c FROM screenings').fetchone()['c']
+    return {'totalUsers':users,'totalDogs':dogs,'totalScreenings':screens,'reviewCases':0,'model':model_info()}

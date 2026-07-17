@@ -7,3 +7,4 @@ __pycache__
 *.db
 .venv
 .DS_Store
+package-lock.json

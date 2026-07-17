@@ -1,111 +1,24 @@
-import { diseases } from './mock-data';
-import { Dog, ExposureAnswer, Screening, SymptomAnswer, User } from './types';
+import { diseases } from './constants';
+import { localStore } from './localStore';
+import type { Dog, HumanExposure, ModelInput, Reminder, Screening, User } from './types';
 
-const defaultApiHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-export const API_URL = configuredApiUrl
-  ? configuredApiUrl.replace(/\/$/, '')
-  : defaultApiHost === '0.0.0.0' || defaultApiHost === '::' || defaultApiHost === '::1' || defaultApiHost === 'localhost'
-    ? 'http://localhost:8000'
-    : `http://${defaultApiHost}:8000`;
-
-type LoginResponse = { accessToken: string; user: User };
-
+const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+export const API_URL = configured ? configured.replace(/\/$/, '') : '';
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {})
-      },
-      cache: 'no-store'
-    });
-  } catch {
-    throw new Error('Could not reach the VetGuard AI backend. Confirm the API is running and the Vercel NEXT_PUBLIC_API_URL is correct.');
-  }
-
-  const contentType = response.headers.get('content-type') || '';
-  const body = contentType.includes('application/json') ? await response.json() : null;
-
-  if (!response.ok) {
-    const message = body?.detail || body?.message || 'Request failed. Please try again.';
-    throw new Error(typeof message === 'string' ? message : 'Request failed. Please try again.');
-  }
-
+  if (!API_URL) throw new Error('Backend not configured');
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) }, cache: 'no-store' });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.detail || body?.message || 'Request failed');
   return body as T;
 }
-
-export async function login(email: string, password: string): Promise<LoginResponse> {
-  return request<LoginResponse>('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  });
-}
-
-export async function register(payload: { fullName: string; email: string; password: string; role: string }): Promise<User> {
-  return request<User>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export async function getDogs(userId: string): Promise<Dog[]> {
-  return request<Dog[]>(`/dogs?user_id=${encodeURIComponent(userId)}`);
-}
-
-export async function addDog(dog: Partial<Dog>): Promise<Dog> {
-  return request<Dog>('/dogs', {
-    method: 'POST',
-    body: JSON.stringify(dog)
-  });
-}
-
-export async function getScreenings(userId: string): Promise<Screening[]> {
-  return request<Screening[]>(`/screenings?user_id=${encodeURIComponent(userId)}`);
-}
-
-export async function createScreening(payload: {
-  dogId: string;
-  dogName: string;
-  symptoms: SymptomAnswer[];
-  exposure: ExposureAnswer[];
-  observation: string;
-}): Promise<Screening> {
-  return request<Screening>('/screenings', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export async function getDiseases() {
-  try {
-    return await request<typeof diseases>('/diseases');
-  } catch {
-    return diseases;
-  }
-}
-
-export async function getAdminAnalytics() {
-  return request<{
-    totalUsers: number;
-    totalDogs: number;
-    totalScreenings: number;
-    highRiskCases: number;
-    modelVersion: string;
-    modelAccuracy: string;
-  }>('/analytics/admin');
-}
-
-export async function getModelInfo() {
-  return request<{
-    name: string;
-    version: string;
-    status: string;
-    inputType: string;
-    validation: string;
-    message: string;
-  }>('/model/info');
-}
+async function tryBackend<T>(call: () => Promise<T>, fallback: () => T | Promise<T>) { try { return await call(); } catch { return await fallback(); } }
+export function register(payload: { fullName: string; email: string; password: string; role: string }) { return tryBackend(() => request<User>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }), () => localStore.register(payload)); }
+export function login(email: string, password: string) { return tryBackend(() => request<{ accessToken: string; user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }), () => localStore.login(email, password)); }
+export function getDogs(userId: string) { return tryBackend(() => request<Dog[]>(`/dogs?user_id=${encodeURIComponent(userId)}`), () => localStore.dogs(userId)); }
+export function addDog(dog: Omit<Dog, 'id' | 'currentRiskStatus' | 'lastScreeningDate'>) { return tryBackend(() => request<Dog>('/dogs', { method: 'POST', body: JSON.stringify(dog) }), () => localStore.addDog(dog)); }
+export function createScreening(payload: Omit<Screening, 'id' | 'date' | 'result' | 'status'>) { return tryBackend(() => request<Screening>('/screenings', { method: 'POST', body: JSON.stringify(payload) }), () => localStore.addScreening(payload)); }
+export function getScreenings(userId?: string) { return tryBackend(() => request<Screening[]>(userId ? `/screenings?user_id=${encodeURIComponent(userId)}` : '/screenings'), () => localStore.screenings(userId)); }
+export function getDiseases() { return tryBackend(() => request<typeof diseases>('/diseases'), () => diseases); }
+export function addReminder(reminder: Omit<Reminder, 'id'>) { return tryBackend(() => request<Reminder>('/reminders', { method: 'POST', body: JSON.stringify(reminder) }), () => localStore.addReminder(reminder)); }
+export function getReminders(userId: string) { return tryBackend(() => request<Reminder[]>(`/reminders?user_id=${encodeURIComponent(userId)}`), () => localStore.reminders(userId)); }
+export function getModelInfo() { return tryBackend(() => request<any>('/model/info'), () => ({ modelName: 'Tuned Logistic Regression', modelType: 'Frontend fallback until FastAPI backend is connected', accuracy: 0.568, macroPrecision: 0.571, macroRecall: 0.568, macroF1: 0.561, featureCount: 26, classes: ['Helminthosis','Leptospirosis','Rabies','Ringworm','Scabies'], status: API_URL ? 'Backend not reachable, using frontend fallback mode' : 'Frontend fallback mode. Add NEXT_PUBLIC_API_URL after backend deployment to use the saved Joblib model.', disclaimer: 'Preliminary screening only. Not a veterinary diagnosis.' })); }
